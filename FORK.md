@@ -15,8 +15,9 @@ of upstream so they can be rebased or sent upstream.
 | Unfollow safety | The unfollow engines ignored `dryRun`, `maxUnfollows` and Stop: "dry run, max 100" unfollowed every match | Both engines honour all three; the handle is detected when none was saved |
 | Session cookie | Cookie pasted as `auth_token=…` was rejected; username was required in practice | Prefix stripped; handle read from x.com |
 | Dashboard | The connect card markup was gone (no way to add a session); the Socket.IO client raced `initSocket()` (`io is not defined`) | Card restored (session cookie); client loaded from the server synchronously |
+| Stream browser pool | Two streams recycling browsers together closed each one twice, which left its Chromium profile (hundreds of MB) in `/tmp`: 309 GB in five weeks. A frozen browser was never killed | Browsers leave the pool before being closed, once; close has a timeout and a kill fallback, then the profile is removed |
 
-Tests: `tests/api/unfollowEngines.test.js`.
+Tests: `tests/api/unfollowEngines.test.js`, `tests/streaming/browserPool.test.js`.
 
 ## Still not working (unchanged from upstream)
 
