@@ -19,6 +19,7 @@
 
 import puppeteer from 'puppeteer-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
+import { createBrowserSlots } from '../../src/utils/browserLifecycle.js';
 
 puppeteer.use(StealthPlugin());
 
@@ -29,7 +30,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ============================================================================
 
 const POOL_SIZE = 2;
-const browsers = [];
 
 async function createBrowser() {
   return puppeteer.launch({
@@ -48,58 +48,13 @@ async function createBrowser() {
   });
 }
 
-async function getBrowser() {
-  // Reuse an existing browser if available
-  for (const entry of browsers) {
-    if (!entry.busy) {
-      if (entry.browser.connected) {
-        entry.busy = true;
-        return entry;
-      }
-      // Browser disconnected — replace it
-      const idx = browsers.indexOf(entry);
-      try { await entry.browser.close(); } catch {}
-      const browser = await createBrowser();
-      browsers[idx] = { browser, busy: true };
-      return browsers[idx];
-    }
-  }
-
-  // Create new browser if pool has room
-  if (browsers.length < POOL_SIZE) {
-    const browser = await createBrowser();
-    const entry = { browser, busy: true };
-    browsers.push(entry);
-    return entry;
-  }
-
-  // Pool full — wait for one to free up
-  return new Promise((resolve) => {
-    const check = setInterval(() => {
-      for (const entry of browsers) {
-        if (!entry.busy) {
-          entry.busy = true;
-          clearInterval(check);
-          resolve(entry);
-          return;
-        }
-      }
-    }, 200);
-  });
-}
-
-function releaseBrowser(entry) {
-  if (entry) entry.busy = false;
-}
+const slots = createBrowserSlots({ size: POOL_SIZE, launch: createBrowser });
 
 /**
  * Close all browsers in the pool (for graceful shutdown)
  */
 export async function closePool() {
-  for (const entry of browsers) {
-    try { await entry.browser.close(); } catch {}
-  }
-  browsers.length = 0;
+  await slots.closeAll();
 }
 
 // ============================================================================
@@ -378,7 +333,7 @@ export async function extractThread(url, options = {}) {
   let page = null;
 
   try {
-    browserEntry = await getBrowser();
+    browserEntry = await slots.acquire();
     page = await browserEntry.browser.newPage();
 
     // Viewport + user-agent
@@ -553,7 +508,7 @@ export async function extractThread(url, options = {}) {
     return result;
   } finally {
     if (page) await page.close().catch(() => {});
-    releaseBrowser(browserEntry);
+    slots.release(browserEntry);
   }
 }
 

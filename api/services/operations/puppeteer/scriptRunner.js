@@ -20,6 +20,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
+import { disposeBrowser } from '../../../../src/utils/browserLifecycle.js';
 
 puppeteer.use(StealthPlugin());
 
@@ -127,27 +128,28 @@ export async function runBrowserScript(config, updateProgress, isCancelled) {
   });
 
   global.activeBrowsers.add(browser);
-  const page = await browser.newPage();
-
-  await page.setViewport({ width: 1280, height: 800 });
-  await page.setUserAgent(
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-  );
-
-  // Capture console output — this is the primary result channel for browser scripts
-  const logs = [];
-  page.on('console', (msg) => {
-    const entry = { type: msg.type(), text: msg.text(), ts: Date.now() };
-    logs.push(entry);
-    updateProgress(msg.text());
-  });
-  page.on('pageerror', (err) => {
-    logs.push({ type: 'error', text: err.message, ts: Date.now() });
-  });
 
   let scriptResult = null;
 
   try {
+    const page = await browser.newPage();
+
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.setUserAgent(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+    );
+
+    // Capture console output — this is the primary result channel for browser scripts
+    const logs = [];
+    page.on('console', (msg) => {
+      const entry = { type: msg.type(), text: msg.text(), ts: Date.now() };
+      logs.push(entry);
+      updateProgress(msg.text());
+    });
+    page.on('pageerror', (err) => {
+      logs.push({ type: 'error', text: err.message, ts: Date.now() });
+    });
+
     // Authenticate
     await page.setCookie({
       name: 'auth_token',
@@ -203,7 +205,7 @@ export async function runBrowserScript(config, updateProgress, isCancelled) {
       logs,
     };
   } finally {
-    await browser.close();
+    await disposeBrowser(browser);
     global.activeBrowsers?.delete(browser);
   }
 }

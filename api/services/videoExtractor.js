@@ -15,6 +15,7 @@
  * @author nichxbt
  */
 
+import { createBrowserSlots } from '../../src/utils/browserLifecycle.js';
 import {
   extractTweetVideo,
   getQualityLabel,
@@ -68,7 +69,6 @@ async function loadPuppeteer() {
 }
 
 const POOL_SIZE = 2;
-const browsers = [];
 
 async function createBrowser() {
   await loadPuppeteer();
@@ -88,54 +88,13 @@ async function createBrowser() {
   });
 }
 
-async function getBrowser() {
-  for (const entry of browsers) {
-    if (!entry.busy) {
-      if (entry.browser.connected) {
-        entry.busy = true;
-        return entry;
-      }
-      const idx = browsers.indexOf(entry);
-      try { await entry.browser.close(); } catch {}
-      const browser = await createBrowser();
-      browsers[idx] = { browser, busy: true };
-      return browsers[idx];
-    }
-  }
-
-  if (browsers.length < POOL_SIZE) {
-    const browser = await createBrowser();
-    const entry = { browser, busy: true };
-    browsers.push(entry);
-    return entry;
-  }
-
-  return new Promise((resolve) => {
-    const check = setInterval(async () => {
-      for (const entry of browsers) {
-        if (!entry.busy) {
-          entry.busy = true;
-          clearInterval(check);
-          resolve(entry);
-          return;
-        }
-      }
-    }, 200);
-  });
-}
-
-function releaseBrowser(entry) {
-  if (entry) entry.busy = false;
-}
+const slots = createBrowserSlots({ size: POOL_SIZE, launch: createBrowser });
 
 /**
  * Close all browsers in the pool
  */
 export async function closePool() {
-  for (const entry of browsers) {
-    try { await entry.browser.close(); } catch {}
-  }
-  browsers.length = 0;
+  await slots.closeAll();
 }
 
 /**
@@ -148,7 +107,7 @@ async function extractViaPuppeteer(tweetId, username) {
   let page = null;
 
   try {
-    browserEntry = await getBrowser();
+    browserEntry = await slots.acquire();
     page = await browserEntry.browser.newPage();
 
     await page.setViewport({
@@ -317,7 +276,7 @@ async function extractViaPuppeteer(tweetId, username) {
     if (page) {
       try { await page.close(); } catch {}
     }
-    releaseBrowser(browserEntry);
+    slots.release(browserEntry);
   }
 }
 

@@ -34,6 +34,7 @@ import path from 'path';
 import os from 'os';
 
 import { isBrowserConnected, isPageUsable } from '../utils/browserState.js';
+import { disposeBrowser, singleFlight } from '../utils/browserLifecycle.js';
 import { loadSavedSession } from '../utils/savedSession.js';
 import { performFollow, performUnfollow, FOLLOW_STATUS } from './followAction.js';
 
@@ -92,20 +93,29 @@ async function applySavedSession(pg) {
  * Uses createBrowser/createPage from the canonical scrapers module.
  */
 async function ensureBrowser() {
-  if (!isBrowserConnected(browser) || !isPageUsable(page)) {
-    if (browser) {
-      try {
-        await browser.close();
-      } catch {}
-    }
-    browser = null;
-    page = null;
-    browser = await createBrowser();
-    page = await createPage(browser);
-    await applySavedSession(page);
-  }
-  return { browser, page };
+  if (isBrowserConnected(browser) && isPageUsable(page)) return { browser, page };
+  return openBrowser();
 }
+
+/** Replace the shared browser. Overlapping tool calls get the same one. */
+const openBrowser = singleFlight(async () => {
+  const stale = browser;
+  browser = null;
+  page = null;
+  await disposeBrowser(stale);
+
+  const freshBrowser = await createBrowser();
+  try {
+    const freshPage = await createPage(freshBrowser);
+    await applySavedSession(freshPage);
+    browser = freshBrowser;
+    page = freshPage;
+    return { browser, page };
+  } catch (err) {
+    await disposeBrowser(freshBrowser);
+    throw err;
+  }
+});
 
 // ============================================================================
 // HTTP client (no browser) — preferred for public reads
@@ -178,13 +188,10 @@ export async function getPage() {
  * Close browser (called by server.js on SIGINT/SIGTERM)
  */
 export async function closeBrowser() {
-  if (browser) {
-    try {
-      await browser.close();
-    } catch {}
-    browser = null;
-    page = null;
-  }
+  const closing = browser;
+  browser = null;
+  page = null;
+  await disposeBrowser(closing);
 }
 
 // ============================================================================

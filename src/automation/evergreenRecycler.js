@@ -42,12 +42,13 @@ export async function analyzeEvergreenCandidates(username, options = {}) {
   let tweets = [];
   try {
     const scrapers = await import('../scrapers/index.js');
+    const { disposeBrowser } = await import('../utils/browserLifecycle.js');
     const browser = await scrapers.createBrowser({ headless: true });
-    const page = await scrapers.createPage(browser);
     try {
+      const page = await scrapers.createPage(browser);
       tweets = await scrapers.scrapeTweets(page, username, { limit: Math.max(200, limit * 3) });
     } finally {
-      await browser.close();
+      await disposeBrowser(browser);
     }
   } catch (error) {
     return { error: `Failed to scrape tweets: ${error.message}` };

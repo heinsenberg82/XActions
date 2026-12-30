@@ -61,29 +61,33 @@ router.post('/export', async (req, res) => {
       try {
         job.status = 'running';
         const scrapers = (await import('../../src/scrapers/index.js')).default || await import('../../src/scrapers/index.js');
+        const { disposeBrowser } = await import('../../src/utils/browserLifecycle.js');
         const { exportAccount } = await import('../../src/portability/exporter.js');
 
         const browser = await scrapers.createBrowser();
-        const page = await scrapers.createPage(browser);
+        let summary;
+        try {
+          const page = await scrapers.createPage(browser);
 
-        const cookie = authToken;
-        if (cookie) {
-          await scrapers.loginWithCookie(page, cookie);
+          const cookie = authToken;
+          if (cookie) {
+            await scrapers.loginWithCookie(page, cookie);
+          }
+
+          summary = await exportAccount({
+            page,
+            username: job.username,
+            formats: formats || ['json', 'csv', 'md'],
+            only,
+            limit: limit || 500,
+            scrapers,
+            onProgress: (progress) => {
+              job.progress = progress;
+            },
+          });
+        } finally {
+          await disposeBrowser(browser);
         }
-
-        const summary = await exportAccount({
-          page,
-          username: job.username,
-          formats: formats || ['json', 'csv', 'md'],
-          only,
-          limit: limit || 500,
-          scrapers,
-          onProgress: (progress) => {
-            job.progress = progress;
-          },
-        });
-
-        await browser.close();
 
         job.status = 'completed';
         job.result = summary;

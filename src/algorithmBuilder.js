@@ -21,6 +21,7 @@
  * @license Apache-2.0
  */
 
+import { disposeBrowser } from './utils/browserLifecycle.js';
 import {
   loadPersona,
   savePersona,
@@ -894,6 +895,7 @@ async function startAlgorithmBuilder(options = {}) {
     log('✅', 'Logged in to X successfully');
   } catch (err) {
     log('💀', `Failed to launch browser: ${err.message}`);
+    await disposeBrowser(browser);
     throw err;
   }
 
@@ -969,7 +971,7 @@ async function startAlgorithmBuilder(options = {}) {
     // Cleanup
     log('🧹', 'Cleaning up...');
     savePersona(persona);
-    try { await browser?.close(); } catch { /* ignore */ }
+    await disposeBrowser(browser);
     process.removeListener('SIGINT', gracefulShutdown);
     process.removeListener('SIGTERM', gracefulShutdown);
     log('👋', `Algorithm Builder stopped. ${sessionCount} sessions completed.`);

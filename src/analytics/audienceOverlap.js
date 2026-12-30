@@ -216,16 +216,17 @@ async function getFollowerSet(username, limit) {
   console.log(`🔍 Scraping @${user} followers...`);
   try {
     const scrapers = await import('../scrapers/index.js');
+    const { disposeBrowser } = await import('../utils/browserLifecycle.js');
     const browser = await scrapers.createBrowser({ headless: true });
-    const page = await scrapers.createPage(browser);
     try {
+      const page = await scrapers.createPage(browser);
       const followers = await scrapers.scrapeFollowers(page, user, { limit });
       const set = new Set(followers.map(f => (f.username || f.screen_name || f).toLowerCase()));
       followerCache.set(user, set);
       console.log(`✅ @${user}: ${set.size} followers loaded`);
       return set;
     } finally {
-      await browser.close();
+      await disposeBrowser(browser);
     }
   } catch (error) {
     console.error(`❌ Failed to scrape @${user} followers: ${error.message}`);

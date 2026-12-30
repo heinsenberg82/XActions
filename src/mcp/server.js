@@ -24,6 +24,7 @@
  */
 
 import { VERSION } from '../version.js';
+import { disposeBrowser } from '../utils/browserLifecycle.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -3694,13 +3695,10 @@ async function executePortabilityTool(name, args) {
       // Need a browser page for scraping
       const scrapers = (await import('../scrapers/index.js')).default || await import('../scrapers/index.js');
       const browser = await scrapers.createBrowser();
-      const page = await scrapers.createPage(browser);
-
-      if (SESSION_COOKIE) {
-        await scrapers.loginWithCookie(page, SESSION_COOKIE);
-      }
-
       try {
+        const page = await scrapers.createPage(browser);
+        if (SESSION_COOKIE) await scrapers.loginWithCookie(page, SESSION_COOKIE);
+
         const summary = await portability.exportAccount({
           page,
           username: args.username,
@@ -3711,7 +3709,7 @@ async function executePortabilityTool(name, args) {
         });
         return summary;
       } finally {
-        await browser.close();
+        await disposeBrowser(browser);
       }
     }
 
@@ -4183,16 +4181,16 @@ async function executeAITool(name, args) {
       const scrapersMod = await import('../scrapers/index.js');
       const scrapers = scrapersMod.default || scrapersMod;
       const browser = await scrapers.createBrowser();
-      const page = await scrapers.createPage(browser);
-      if (SESSION_COOKIE) await scrapers.loginWithCookie(page, SESSION_COOKIE);
       try {
+        const page = await scrapers.createPage(browser);
+        if (SESSION_COOKIE) await scrapers.loginWithCookie(page, SESSION_COOKIE);
         const tweets = await scrapers.scrapeTweets(page, args.username, { limit: args.limit || 100 });
         if (!tweets || tweets.length === 0) return { error: `No tweets found for @${args.username}` };
         const profile = ai.analyzeVoice(args.username, tweets);
         const summary = ai.summarizeVoiceProfile(profile);
         return { username: args.username, voiceProfile: profile, summary };
       } finally {
-        await browser.close();
+        await disposeBrowser(browser);
       }
     }
 
@@ -4204,9 +4202,9 @@ async function executeAITool(name, args) {
       const scrapersMod = await import('../scrapers/index.js');
       const scrapers = scrapersMod.default || scrapersMod;
       const browser = await scrapers.createBrowser();
-      const page = await scrapers.createPage(browser);
-      if (SESSION_COOKIE) await scrapers.loginWithCookie(page, SESSION_COOKIE);
       try {
+        const page = await scrapers.createPage(browser);
+        if (SESSION_COOKIE) await scrapers.loginWithCookie(page, SESSION_COOKIE);
         const tweets = await scrapers.scrapeTweets(page, args.username, { limit: 100 });
         if (!tweets || tweets.length === 0) return { error: `No tweets found for @${args.username}` };
         const voiceProfile = ai.analyzeVoice(args.username, tweets);
@@ -4226,7 +4224,7 @@ async function executeAITool(name, args) {
         });
         return { username: args.username, topic: args.topic, ...result };
       } finally {
-        await browser.close();
+        await disposeBrowser(browser);
       }
     }
 
@@ -4238,9 +4236,9 @@ async function executeAITool(name, args) {
       const scrapersMod = await import('../scrapers/index.js');
       const scrapers = scrapersMod.default || scrapersMod;
       const browser = await scrapers.createBrowser();
-      const page = await scrapers.createPage(browser);
-      if (SESSION_COOKIE) await scrapers.loginWithCookie(page, SESSION_COOKIE);
       try {
+        const page = await scrapers.createPage(browser);
+        if (SESSION_COOKIE) await scrapers.loginWithCookie(page, SESSION_COOKIE);
         const tweets = await scrapers.scrapeTweets(page, args.username, { limit: 100 });
         if (!tweets || tweets.length === 0) return { error: `No tweets found for @${args.username}` };
         const voiceProfile = ai.analyzeVoice(args.username, tweets);
@@ -4250,7 +4248,7 @@ async function executeAITool(name, args) {
         });
         return { username: args.username, ...result };
       } finally {
-        await browser.close();
+        await disposeBrowser(browser);
       }
     }
 
@@ -4261,9 +4259,9 @@ async function executeAITool(name, args) {
       const scrapersMod = await import('../scrapers/index.js');
       const scrapers = scrapersMod.default || scrapersMod;
       const browser = await scrapers.createBrowser();
-      const page = await scrapers.createPage(browser);
-      if (SESSION_COOKIE) await scrapers.loginWithCookie(page, SESSION_COOKIE);
       try {
+        const page = await scrapers.createPage(browser);
+        if (SESSION_COOKIE) await scrapers.loginWithCookie(page, SESSION_COOKIE);
         const thread = await scrapers.scrapeThread(page, args.url);
         const threadTexts = (thread || []).map(t => t.text || t.content || '').filter(Boolean);
         if (!threadTexts.length) return { error: 'Could not unroll thread or no text found' };
@@ -4308,7 +4306,7 @@ async function executeAITool(name, args) {
           thread: threadTexts,
         };
       } finally {
-        await browser.close();
+        await disposeBrowser(browser);
       }
     }
 

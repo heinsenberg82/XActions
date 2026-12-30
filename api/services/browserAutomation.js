@@ -11,6 +11,7 @@
 
 import puppeteer from 'puppeteer-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
+import { disposeBrowser, singleFlight } from '../../src/utils/browserLifecycle.js';
 
 // Add stealth plugin to avoid detection
 puppeteer.use(StealthPlugin());
@@ -29,50 +30,58 @@ let browserInstance = null;
  * Get or create browser instance — recovers from crashes automatically
  */
 async function getBrowser() {
-  // Check if existing instance is still connected
-  if (browserInstance) {
+  const current = browserInstance;
+  if (current) {
     try {
       // A crashed/closed browser throws on any call
-      await browserInstance.version();
+      await current.version();
+      return current;
     } catch {
       console.warn('⚠️  Browser disconnected — restarting');
-      browserInstance = null;
+      if (browserInstance === current) browserInstance = null;
+      await disposeBrowser(current);
     }
   }
-
-  if (!browserInstance) {
-    browserInstance = await puppeteer.launch({
-      headless: process.env.PUPPETEER_HEADLESS === 'false' ? false : 'new',
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-        '--disable-accelerated-2d-canvas',
-        '--no-first-run',
-        '--no-zygote',
-        '--disable-gpu',
-        '--disable-blink-features=AutomationControlled',
-        '--window-size=1920,1080'
-      ]
-    });
-
-    // Auto-clear instance reference if browser closes unexpectedly
-    browserInstance.on('disconnected', () => {
-      browserInstance = null;
-    });
-  }
-
-  return browserInstance;
+  return launchBrowser();
 }
+
+/** Launch the shared browser. Overlapping callers get the same one. */
+const launchBrowser = singleFlight(async () => {
+  // Another caller may have launched it while this one was finding out.
+  if (browserInstance) return browserInstance;
+
+  const browser = await puppeteer.launch({
+    headless: process.env.PUPPETEER_HEADLESS === 'false' ? false : 'new',
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-accelerated-2d-canvas',
+      '--no-first-run',
+      '--no-zygote',
+      '--disable-gpu',
+      '--disable-blink-features=AutomationControlled',
+      '--window-size=1920,1080'
+    ]
+  });
+
+  // Clean up if the browser goes away on its own
+  browser.on('disconnected', () => {
+    if (browserInstance === browser) browserInstance = null;
+    void disposeBrowser(browser);
+  });
+
+  browserInstance = browser;
+  return browser;
+});
 
 /**
  * Close browser instance
  */
 export async function closeBrowser() {
-  if (browserInstance) {
-    await browserInstance.close();
-    browserInstance = null;
-  }
+  const closing = browserInstance;
+  browserInstance = null;
+  await disposeBrowser(closing);
 }
 
 /**

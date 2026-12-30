@@ -117,13 +117,14 @@ export async function syncFollowers(username) {
 
   try {
     const scrapers = await import('../scrapers/index.js');
+    const { disposeBrowser } = await import('../utils/browserLifecycle.js');
     const browser = await scrapers.createBrowser({ headless: true });
-    const page = await scrapers.createPage(browser);
     try {
+      const page = await scrapers.createPage(browser);
       followers = await scrapers.scrapeFollowers(page, user, { limit: 5000 });
       following = await scrapers.scrapeFollowing(page, user, { limit: 5000 });
     } finally {
-      await browser.close();
+      await disposeBrowser(browser);
     }
   } catch (error) {
     console.error(`❌ Scraping failed: ${error.message}`);

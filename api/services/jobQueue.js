@@ -1,6 +1,7 @@
 // Copyright (c) 2024-2026 nich (@nichxbt). Licensed under the Apache License, Version 2.0.
 import Queue from 'bull';
 import { prisma } from '../../src/utils/prisma.js';
+import { disposeBrowser } from '../../src/utils/browserLifecycle.js';
 import crypto from 'node:crypto';
 import { SESSION_KEYS, createJobContext, isPermanentFailure, sessionHashOf } from './processors/context.js';
 import { assertRunnable, loadProcessors } from './processors/registry.js';
@@ -486,9 +487,7 @@ async function gracefulShutdown(signal) {
     // Close any Puppeteer browsers still open
     if (global.activeBrowsers?.size) {
       console.log(`🧹 Closing ${global.activeBrowsers.size} browser(s)…`);
-      await Promise.allSettled(
-        Array.from(global.activeBrowsers).map(b => b.close().catch(() => {}))
-      );
+      await Promise.all(Array.from(global.activeBrowsers).map(disposeBrowser));
     }
 
     await operationsQueue.close();

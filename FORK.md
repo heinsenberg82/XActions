@@ -16,8 +16,10 @@ of upstream so they can be rebased or sent upstream.
 | Session cookie | Cookie pasted as `auth_token=…` was rejected; username was required in practice | Prefix stripped; handle read from x.com |
 | Dashboard | The connect card markup was gone (no way to add a session); the Socket.IO client raced `initSocket()` (`io is not defined`) | Card restored (session cookie); client loaded from the server synchronously |
 | Stream browser pool | Two streams recycling browsers together closed each one twice, which left its Chromium profile (hundreds of MB) in `/tmp`: 309 GB in five weeks. A frozen browser was never killed | Browsers leave the pool before being closed, once; close has a timeout and a kill fallback, then the profile is removed |
+| Other browsers | Outside the stream pool, a failed login, page or scrape left Chromium running (account export, MCP AI tools, reputation monitor, `scrape()`), and overlapping calls launched two shared browsers and lost one | `src/utils/browserLifecycle.js` owns closing for every server-side launch: once, on every path, with the same kill fallback; shared browsers are launched once |
 
-Tests: `tests/api/unfollowEngines.test.js`, `tests/streaming/browserPool.test.js`.
+Tests: `tests/api/unfollowEngines.test.js`, `tests/streaming/browserPool.test.js`,
+`tests/utils/browserLifecycle.test.js`, `tests/utils/browserOwners.test.js`.
 
 ## Still not working (unchanged from upstream)
 

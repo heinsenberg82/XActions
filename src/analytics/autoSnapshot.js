@@ -31,13 +31,14 @@ export async function startAutoSnapshot(username, intervalMinutes = 60, scrapeFn
 
   const scrape = scrapeFn || (async (u) => {
     const scrapers = await import('../scrapers/index.js');
+    const { disposeBrowser } = await import('../utils/browserLifecycle.js');
     const browser = await scrapers.createBrowser({ headless: true });
-    const page = await scrapers.createPage(browser);
     try {
+      const page = await scrapers.createPage(browser);
       const profile = await scrapers.scrapeProfile(page, u);
       return profile;
     } finally {
-      await browser.close();
+      await disposeBrowser(browser);
     }
   });
 

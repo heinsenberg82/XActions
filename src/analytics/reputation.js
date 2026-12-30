@@ -268,24 +268,28 @@ async function _searchTweets(monitor) {
   // Try to use scrapers
   try {
     const scrapers = await import('../scrapers/index.js');
+    const { disposeBrowser } = await import('../utils/browserLifecycle.js');
     const browser = await scrapers.createBrowser({ headless: true });
-    const page = await scrapers.createPage(browser);
+    try {
+      const page = await scrapers.createPage(browser);
 
-    let results;
-    const target = monitor.target.replace(/^@/, '');
+      let results;
+      const target = monitor.target.replace(/^@/, '');
 
-    if (monitor.type === 'mentions') {
-      results = await scrapers.searchTweets(page, `@${target}`, { limit: 20 });
-    } else if (monitor.type === 'keyword') {
-      results = await scrapers.searchTweets(page, monitor.target, { limit: 20 });
-    } else if (monitor.type === 'replies') {
-      results = await scrapers.scrapeTweets(page, target, { limit: 20, includeReplies: true });
-    } else {
-      results = await scrapers.searchTweets(page, monitor.target, { limit: 20 });
+      if (monitor.type === 'mentions') {
+        results = await scrapers.searchTweets(page, `@${target}`, { limit: 20 });
+      } else if (monitor.type === 'keyword') {
+        results = await scrapers.searchTweets(page, monitor.target, { limit: 20 });
+      } else if (monitor.type === 'replies') {
+        results = await scrapers.scrapeTweets(page, target, { limit: 20, includeReplies: true });
+      } else {
+        results = await scrapers.searchTweets(page, monitor.target, { limit: 20 });
+      }
+
+      return results || [];
+    } finally {
+      await disposeBrowser(browser);
     }
-
-    await browser.close();
-    return results || [];
   } catch (error) {
     console.error(`⚠️ Scraper unavailable for ${monitor.id}: ${error.message}`);
     return [];
