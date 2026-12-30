@@ -11,6 +11,8 @@
  */
 
 import scrapers from '../scrapers/index.js';
+import { disposeBrowser, singleFlight } from '../utils/browserLifecycle.js';
+import { isBrowserConnected } from '../utils/browserState.js';
 
 // ============================================================================
 // Browser Pool (shared across action executions)
@@ -21,16 +23,19 @@ let _browserUseCount = 0;
 const MAX_BROWSER_USES = 50; // Recycle browser after N uses
 
 async function getBrowser() {
-  if (!_browser || _browserUseCount >= MAX_BROWSER_USES) {
-    if (_browser) {
-      try { await _browser.close(); } catch {}
-    }
-    _browser = await scrapers.createBrowser();
-    _browserUseCount = 0;
-  }
+  if (!isBrowserConnected(_browser) || _browserUseCount >= MAX_BROWSER_USES) await renewBrowser();
   _browserUseCount++;
   return _browser;
 }
+
+/** Replace the shared browser. Overlapping actions get the same one. */
+const renewBrowser = singleFlight(async () => {
+  const stale = _browser;
+  _browser = null;
+  await disposeBrowser(stale);
+  _browser = await scrapers.createBrowser();
+  _browserUseCount = 0;
+});
 
 async function getAuthenticatedPage(authToken) {
   const browser = await getBrowser();
@@ -42,11 +47,10 @@ async function getAuthenticatedPage(authToken) {
 }
 
 export async function closeBrowser() {
-  if (_browser) {
-    try { await _browser.close(); } catch {}
-    _browser = null;
-    _browserUseCount = 0;
-  }
+  const closing = _browser;
+  _browser = null;
+  _browserUseCount = 0;
+  await disposeBrowser(closing);
 }
 
 // ============================================================================

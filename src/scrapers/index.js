@@ -39,6 +39,7 @@ import twitter from './twitter/index.js';
 import bluesky from './bluesky/index.js';
 import mastodon from './mastodon/index.js';
 import threads from './threads/index.js';
+import { disposeBrowser } from '../utils/browserLifecycle.js';
 
 // ============================================================================
 // HTTP Scraper (Direct GraphQL — no browser required)
@@ -201,40 +202,39 @@ export async function scrape(platform, action, options = {}) {
 
   if (needsPuppeteer) {
     let page = options.page;
+    let ownBrowser = null;
 
-    // Auto-create browser/page if not provided
-    if (!page) {
-      const browser = await mod.createBrowser(options.browserOptions || {});
-      page = await mod.createPage(browser);
+    try {
+      // Auto-create browser/page if not provided
+      if (!page) {
+        ownBrowser = await mod.createBrowser(options.browserOptions || {});
+        page = await mod.createPage(ownBrowser);
 
-      // Login if auth token provided (Twitter only)
-      if (options.authToken && mod.loginWithCookie) {
-        await mod.loginWithCookie(page, options.authToken);
+        // Login if auth token provided (Twitter only)
+        if (options.authToken && mod.loginWithCookie) {
+          await mod.loginWithCookie(page, options.authToken);
+        }
+
+        // Browser ref for callers that pass autoClose: false
+        page.__xactions_browser = ownBrowser;
       }
 
-      // Store browser ref for cleanup
-      page.__xactions_browser = browser;
+      // Determine the second argument based on action
+      const target = options.username || options.query || options.hashtag || options.url || options.listUrl || options.communityUrl;
+
+      // Actions that only take page + options (no target)
+      const noTargetActions = ['scrapeBookmarks', 'scrapeNotifications', 'scrapeTrending'];
+
+      const result = noTargetActions.includes(fnName)
+        ? await fn(page, options)
+        : await fn(page, target, options);
+
+      // The caller takes over the browser, and only when it gets a result
+      if (options.autoClose === false) ownBrowser = null;
+      return result;
+    } finally {
+      await disposeBrowser(ownBrowser);
     }
-
-    // Determine the second argument based on action
-    const target = options.username || options.query || options.hashtag || options.url || options.listUrl || options.communityUrl;
-
-    // Actions that only take page + options (no target)
-    const noTargetActions = ['scrapeBookmarks', 'scrapeNotifications', 'scrapeTrending'];
-    
-    let result;
-    if (noTargetActions.includes(fnName)) {
-      result = await fn(page, options);
-    } else {
-      result = await fn(page, target, options);
-    }
-
-    // Auto-close browser if we created it
-    if (page.__xactions_browser && options.autoClose !== false) {
-      await page.__xactions_browser.close();
-    }
-
-    return result;
   }
 
   if (needsClient) {

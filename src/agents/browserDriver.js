@@ -8,6 +8,7 @@ import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import fs from 'fs';
 import path from 'path';
 import { AntiDetection } from './antiDetection.js';
+import { disposeBrowser } from '../utils/browserLifecycle.js';
 
 puppeteer.use(StealthPlugin());
 
@@ -100,16 +101,21 @@ class BrowserDriver {
       defaultViewport: this._fingerprint.viewport,
     });
 
-    this.page = await this.browser.newPage();
-    await this.page.setUserAgent(this._fingerprint.userAgent);
+    try {
+      this.page = await this.browser.newPage();
+      await this.page.setUserAgent(this._fingerprint.userAgent);
 
-    // Override timezone and locale
-    await this.page.emulateTimezone(this._fingerprint.timezone);
+      // Override timezone and locale
+      await this.page.emulateTimezone(this._fingerprint.timezone);
 
-    // Set extra headers
-    await this.page.setExtraHTTPHeaders({
-      'Accept-Language': `${this._fingerprint.locale},en;q=0.9`,
-    });
+      // Set extra headers
+      await this.page.setExtraHTTPHeaders({
+        'Accept-Language': `${this._fingerprint.locale},en;q=0.9`,
+      });
+    } catch (err) {
+      await this.close();
+      throw err;
+    }
 
     console.log(`🌐 Browser launched (${this._fingerprint.viewport.width}x${this._fingerprint.viewport.height}, headless=${this.headless})`);
   }
@@ -119,9 +125,10 @@ class BrowserDriver {
    */
   async close() {
     if (this.browser) {
-      await this.browser.close();
+      const closing = this.browser;
       this.browser = null;
       this.page = null;
+      await disposeBrowser(closing);
       console.log('🔴 Browser closed');
     }
   }

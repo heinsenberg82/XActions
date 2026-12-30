@@ -10,6 +10,7 @@
  * @license Apache-2.0
  */
 
+import { disposeBrowser } from '../utils/browserLifecycle.js';
 import crypto from 'crypto';
 
 // ============================================================================
@@ -264,9 +265,7 @@ export async function buildGraph(seedUsername, options = {}) {
     graph.metadata.error = error.message;
     throw error;
   } finally {
-    if (browser) {
-      try { await browser.close(); } catch {}
-    }
+    await disposeBrowser(browser);
   }
 }
 

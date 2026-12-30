@@ -14,6 +14,7 @@ import fsp from 'fs/promises';
 import path from 'path';
 import os from 'os';
 
+import { disposeBrowser } from '../utils/browserLifecycle.js';
 import { FOLLOW_STATUS, isRetryableStatus, classifyBrowserError } from '../mcp/followAction.js';
 
 const PROGRESS_DIR = path.join(os.homedir(), '.xactions');
@@ -417,6 +418,7 @@ export async function bulkScrape(usernames, options = {}) {
     browser = await scrapers.createBrowser({ headless: true });
     page = await scrapers.createPage(browser);
   } catch (error) {
+    await disposeBrowser(browser);
     return { error: `Failed to initialize scraper: ${error.message}` };
   }
 
@@ -433,7 +435,7 @@ export async function bulkScrape(usernames, options = {}) {
       if (i < usernames.length - 1) await sleep(delayMs);
     }
   } finally {
-    await browser.close();
+    await disposeBrowser(browser);
   }
 
   if (output) {
